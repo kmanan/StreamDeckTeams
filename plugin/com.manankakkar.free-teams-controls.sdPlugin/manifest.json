@@ -1,0 +1,172 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.manankakkar.free-teams-controls",
+  "Name": "Free Teams Controls",
+  "Category": "Free Teams Controls",
+  "Description": "Controls Microsoft Teams on Windows without the retired third-party API.",
+  "Author": "Manan Kakkar",
+  "Version": "1.0.0.0",
+  "SDKVersion": 2,
+  "CodePathWin": "bin/FreeTeamsDeck.exe",
+  "CodePath": "bin/FreeTeamsDeck.exe",
+  "Icon": "assets/plugin",
+  "CategoryIcon": "assets/category",
+  "Software": {
+    "MinimumVersion": "6.6"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "ApplicationsToMonitor": {
+    "windows": [
+      "ms-teams.exe"
+    ]
+  },
+  "Actions": [
+    {
+      "UUID": "com.manankakkar.free-teams-controls.mute",
+      "Name": "Toggle Mute",
+      "Tooltip": "Mute or unmute the active Teams call.",
+      "Icon": "assets/mute-action",
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "assets/mic-on",
+          "Title": "MIC",
+          "TitleAlignment": "bottom"
+        },
+        {
+          "Image": "assets/mic-off",
+          "Title": "MUTED",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    },
+    {
+      "UUID": "com.manankakkar.free-teams-controls.camera",
+      "Name": "Toggle Camera",
+      "Tooltip": "Turn the camera on or off in the active Teams call.",
+      "Icon": "assets/camera-action",
+      "DisableAutomaticStates": true,
+      "States": [
+        {
+          "Image": "assets/camera-off",
+          "Title": "CAM OFF",
+          "TitleAlignment": "bottom"
+        },
+        {
+          "Image": "assets/camera-on",
+          "Title": "CAM ON",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    },
+    {
+      "UUID": "com.manankakkar.free-teams-controls.leave",
+      "Name": "Leave Call",
+      "Tooltip": "Leave the active Teams call.",
+      "Icon": "assets/leave-action",
+      "States": [
+        {
+          "Image": "assets/leave",
+          "Title": "LEAVE",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    },
+    {
+      "UUID": "com.manankakkar.free-teams-controls.hand",
+      "Name": "Raise / Lower Hand",
+      "Tooltip": "Raise or lower your hand in the active Teams meeting.",
+      "Icon": "assets/hand-action",
+      "States": [
+        {
+          "Image": "assets/hand",
+          "Title": "HAND",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    },
+    {
+      "UUID": "com.manankakkar.free-teams-controls.blur",
+      "Name": "Toggle Background Blur",
+      "Tooltip": "Toggle background blur through the Teams effects controls.",
+      "Icon": "assets/blur-action",
+      "States": [
+        {
+          "Image": "assets/blur",
+          "Title": "BLUR",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    },
+    {
+      "UUID": "com.manankakkar.free-teams-controls.like",
+      "Name": "React: Like",
+      "Tooltip": "Send a Like reaction.",
+      "Icon": "assets/reaction-action",
+      "States": [
+        {
+          "Image": "assets/like",
+          "Title": "LIKE",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    },
+    {
+      "UUID": "com.manankakkar.free-teams-controls.love",
+      "Name": "React: Love",
+      "Tooltip": "Send a Love reaction.",
+      "Icon": "assets/reaction-action",
+      "States": [
+        {
+          "Image": "assets/love",
+          "Title": "LOVE",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    },
+    {
+      "UUID": "com.manankakkar.free-teams-controls.applause",
+      "Name": "React: Applause",
+      "Tooltip": "Send an Applause reaction.",
+      "Icon": "assets/reaction-action",
+      "States": [
+        {
+          "Image": "assets/applause",
+          "Title": "CLAP",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    },
+    {
+      "UUID": "com.manankakkar.free-teams-controls.laugh",
+      "Name": "React: Laugh",
+      "Tooltip": "Send a Laugh reaction.",
+      "Icon": "assets/reaction-action",
+      "States": [
+        {
+          "Image": "assets/laugh",
+          "Title": "LAUGH",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    },
+    {
+      "UUID": "com.manankakkar.free-teams-controls.wow",
+      "Name": "React: Wow",
+      "Tooltip": "Send a Wow reaction.",
+      "Icon": "assets/reaction-action",
+      "States": [
+        {
+          "Image": "assets/wow",
+          "Title": "WOW",
+          "TitleAlignment": "bottom"
+        }
+      ]
+    }
+  ]
+}

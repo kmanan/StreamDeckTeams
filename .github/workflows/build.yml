@@ -1,0 +1,28 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Publish self-contained plugin
+        shell: pwsh
+        run: |
+          dotnet publish .\src\FreeTeamsDeck\FreeTeamsDeck.csproj --configuration Release --framework net8.0-windows --runtime win-x64 --self-contained true --output .\plugin\com.manankakkar.free-teams-controls.sdPlugin\bin -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None
+      - name: Validate Stream Deck package
+        shell: pwsh
+        run: npx --yes @elgato/cli@1.8.1 validate .\plugin\com.manankakkar.free-teams-controls.sdPlugin
