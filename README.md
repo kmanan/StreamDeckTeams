@@ -28,7 +28,7 @@ Microsoft retired the third-party API used by the original Teams Stream Deck plu
 Requirements: Windows 10 or 11, Microsoft Teams desktop, and Stream Deck 6.6 or newer. The release includes its runtime; a separate .NET installation is not required.
 
 1. Open the [latest release](https://github.com/kmanan/StreamDeckTeams/releases/latest).
-2. Download `StreamDeckTeams-1.0.0.streamDeckPlugin` from **Assets**.
+2. Download the `StreamDeckTeams-*.streamDeckPlugin` file from **Assets**.
 3. Double-click the downloaded file and approve the installation in Stream Deck.
 4. In the Stream Deck app, expand **Free Teams Controls** and drag the actions onto your keys.
 5. Join a Teams call and press a key. There is no pairing code or Teams API setting.

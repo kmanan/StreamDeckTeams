@@ -5,7 +5,7 @@
   "Category": "Free Teams Controls",
   "Description": "Controls Microsoft Teams on Windows without the retired third-party API.",
   "Author": "Manan Kakkar",
-  "Version": "1.0.0.0",
+  "Version": "1.0.1.0",
   "SDKVersion": 2,
   "CodePathWin": "bin/FreeTeamsDeck.exe",
   "CodePath": "bin/FreeTeamsDeck.exe",

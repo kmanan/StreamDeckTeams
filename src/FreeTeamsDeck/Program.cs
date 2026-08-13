@@ -24,6 +24,12 @@ internal static class Program
             return 0;
         }
 
+        if (args.Contains("--status", StringComparer.OrdinalIgnoreCase))
+        {
+            Console.WriteLine(JsonSerializer.Serialize(TeamsController.GetStatus(), JsonOptions.Indented));
+            return 0;
+        }
+
         var executeIndex = Array.FindIndex(args, value => value.Equals("--execute", StringComparison.OrdinalIgnoreCase));
         if (executeIndex >= 0)
         {
@@ -91,6 +97,7 @@ internal sealed class StreamDeckClient : IDisposable
     private readonly SemaphoreSlim sendLock = new(1, 1);
     private readonly ConcurrentDictionary<string, string> visibleActions = new();
     private readonly CancellationTokenSource stopping = new();
+    private TeamsStatus? lastLoggedStatus;
 
     public StreamDeckClient(StreamDeckLaunchArguments launch) => this.launch = launch;
 
@@ -132,7 +139,12 @@ internal sealed class StreamDeckClient : IDisposable
             else if (eventName == "willDisappear" && context is not null)
                 visibleActions.TryRemove(context, out _);
             else if (eventName == "keyDown" && context is not null && action is not null)
+            {
+                // Stream Deck can restart a plugin without replaying willAppear first.
+                // Remember the key here too so its state is refreshed after the action.
+                visibleActions[context] = action;
                 _ = HandleKeyAsync(context, action);
+            }
         }
     }
 
@@ -202,6 +214,11 @@ internal sealed class StreamDeckClient : IDisposable
             return;
 
         var status = await Task.Run(TeamsController.GetStatus);
+        if (status != lastLoggedStatus)
+        {
+            Log.Write($"Teams state: inCall={status.InCall}, muted={status.IsMuted?.ToString() ?? "unknown"}, cameraOn={status.IsCameraOn?.ToString() ?? "unknown"}");
+            lastLoggedStatus = status;
+        }
         foreach (var pair in visibleActions.ToArray())
         {
             if (pair.Value == Actions.Mute && status.IsMuted is bool muted)
@@ -303,16 +320,34 @@ internal static class TeamsController
         lock (Gate)
         {
             var call = FindCallWindow();
-            if (call is null)
+            // These are stable IDs on the actual in-call toolbar controls. Reading only
+            // these controls avoids stale menu/help text elsewhere in the Teams window.
+            // Some Teams builds expose the meeting surface as a separate WebView rather
+            // than beneath the Calendar/Chat window, so fall back to the desktop UIA root.
+            var microphone = call is null ? null : FindControlByAutomationId(call.Root, "microphone-button");
+            microphone ??= FindControlByAutomationId(AutomationElement.RootElement, "microphone-button");
+            var camera = call is null ? null : FindControlByAutomationId(call.Root, "video-button");
+            camera ??= FindControlByAutomationId(AutomationElement.RootElement, "video-button");
+            if (call is null && microphone is null && camera is null)
                 return new(false, null, null);
 
-            var names = GetNamedControls(call.Root).Select(item => Normalize(item.Name)).ToArray();
-            bool? muted = names.Any(name => name.Contains("unmute")) ? true :
-                names.Any(name => IsMatch(name, "mute")) ? false : null;
-            bool? cameraOn = names.Any(name => name.Contains("turn camera off")) ? true :
-                names.Any(name => name.Contains("turn camera on")) ? false : null;
-            return new(true, muted, cameraOn);
+            bool? muted = DetermineActionState(microphone?.Name, "unmute mic", "mute mic");
+            bool? cameraOn = DetermineActionState(camera?.Name, "turn camera off", "turn camera on");
+            return new(call is not null || microphone is not null || camera is not null, muted, cameraOn);
         }
+    }
+
+    internal static bool? DetermineActionState(string? controlName, string trueActionLabel, string falseActionLabel)
+    {
+        if (string.IsNullOrWhiteSpace(controlName))
+            return null;
+
+        var label = Normalize(controlName);
+        if (IsMatch(label, trueActionLabel))
+            return true;
+        if (IsMatch(label, falseActionLabel))
+            return false;
+        return null;
     }
 
     public static IReadOnlyList<InspectionWindow> Inspect()
@@ -326,13 +361,36 @@ internal static class TeamsController
                     return new InspectionWindow(
                         ClassifyTitle(window.Title),
                         controls.Count,
-                        controls.Select(control => control.Name.Trim())
-                            .Where(name => CoreControlPattern.IsMatch(name))
+                        controls.Where(control => CoreControlPattern.IsMatch(control.Name))
+                            .Select(DescribeControl)
                             .Distinct(StringComparer.OrdinalIgnoreCase)
-                            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                            .OrderBy(description => description, StringComparer.OrdinalIgnoreCase)
                             .ToArray());
                 })
                 .ToArray();
+        }
+    }
+
+    private static string DescribeControl(NamedControl control)
+    {
+        try
+        {
+            var current = control.Element.Current;
+            var patterns = control.Element.GetSupportedPatterns()
+                .Select(pattern => pattern.ProgrammaticName.Replace("PatternIdentifiers.Pattern", string.Empty))
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray();
+            var toggleState = control.Element.TryGetCurrentPattern(TogglePattern.Pattern, out var toggle)
+                ? ((TogglePattern)toggle).Current.ToggleState.ToString()
+                : "not-supported";
+            return $"Name='{current.Name}'; AutomationId='{current.AutomationId}'; " +
+                   $"Type='{current.ControlType.ProgrammaticName}'; Class='{current.ClassName}'; " +
+                   $"Framework='{current.FrameworkId}'; Visible={!current.IsOffscreen}; Enabled={current.IsEnabled}; " +
+                   $"ToggleState={toggleState}; Patterns=[{string.Join(",", patterns)}]";
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException)
+        {
+            return $"Name='{control.Name}'; unavailable during inspection";
         }
     }
 
@@ -449,13 +507,15 @@ internal static class TeamsController
         {
             if (!IsWindowVisible(handle))
                 return true;
+            var title = GetTitle(handle);
             GetWindowThreadProcessId(handle, out var processId);
-            if (!teamsProcessIds.Contains((int)processId))
+            if (!teamsProcessIds.Contains((int)processId) &&
+                !title.Contains("Microsoft Teams", StringComparison.OrdinalIgnoreCase))
                 return true;
             var root = AutomationElement.FromHandle(handle);
             if (root is null)
                 return true;
-            windows.Add(new TeamsWindow(handle, GetTitle(handle), root));
+            windows.Add(new TeamsWindow(handle, title, root));
             return true;
         }, IntPtr.Zero);
         return windows;
@@ -474,9 +534,15 @@ internal static class TeamsController
             {
                 try
                 {
-                    var name = element.Current.Name;
+                    var current = element.Current;
+                    var name = current.Name;
                     if (!string.IsNullOrWhiteSpace(name))
-                        result.Add(new NamedControl(name, element));
+                    {
+                        var actionable = element.TryGetCurrentPattern(InvokePattern.Pattern, out _) ||
+                            element.TryGetCurrentPattern(TogglePattern.Pattern, out _) ||
+                            element.TryGetCurrentPattern(SelectionItemPattern.Pattern, out _);
+                        result.Add(new NamedControl(name, current.AutomationId, element, !current.IsOffscreen, current.IsEnabled, actionable));
+                    }
                 }
                 catch (ElementNotAvailableException) { }
             }
@@ -485,6 +551,37 @@ internal static class TeamsController
         catch (ElementNotAvailableException)
         {
             return Array.Empty<NamedControl>();
+        }
+    }
+
+    private static NamedControl? FindControlByAutomationId(AutomationElement root, string automationId)
+    {
+        try
+        {
+            var elements = root.FindAll(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, automationId));
+            foreach (AutomationElement element in elements)
+            {
+                try
+                {
+                    var current = element.Current;
+                    if (current.IsOffscreen || !current.IsEnabled || string.IsNullOrWhiteSpace(current.Name))
+                        continue;
+
+                    var actionable = element.TryGetCurrentPattern(InvokePattern.Pattern, out _) ||
+                        element.TryGetCurrentPattern(TogglePattern.Pattern, out _) ||
+                        element.TryGetCurrentPattern(SelectionItemPattern.Pattern, out _);
+                    if (actionable)
+                        return new NamedControl(current.Name, current.AutomationId, element, true, true, true);
+                }
+                catch (ElementNotAvailableException) { }
+            }
+            return null;
+        }
+        catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException)
+        {
+            return null;
         }
     }
 
@@ -619,7 +716,13 @@ internal static class TeamsController
     private static bool IsMatch(string value, string desired) => value.Equals(desired, StringComparison.OrdinalIgnoreCase) || value.StartsWith(desired + " ", StringComparison.OrdinalIgnoreCase);
 
     private sealed record TeamsWindow(IntPtr Handle, string Title, AutomationElement Root);
-    private sealed record NamedControl(string Name, AutomationElement Element);
+    private sealed record NamedControl(
+        string Name,
+        string AutomationId,
+        AutomationElement Element,
+        bool IsVisible,
+        bool IsEnabled,
+        bool IsActionable);
 
     private delegate bool EnumWindowsProc(IntPtr handle, IntPtr parameter);
 
@@ -702,6 +805,15 @@ internal static class SelfTest
         var actionIds = new[] { Actions.Mute, Actions.Camera, Actions.Leave, Actions.Hand, Actions.Blur, Actions.Like, Actions.Love, Actions.Applause, Actions.Laugh, Actions.Wow };
         if (actionIds.Distinct(StringComparer.Ordinal).Count() != actionIds.Length)
             failures.Add("Action UUIDs are not unique.");
+
+        if (TeamsController.DetermineActionState("Mute mic (Ctrl+Shift+M)", "unmute mic", "mute mic") != false)
+            failures.Add("Mute-state parser did not recognize the live microphone action.");
+
+        if (TeamsController.DetermineActionState("Unmute mic (Ctrl+Shift+M)", "unmute mic", "mute mic") != true)
+            failures.Add("Mute-state parser did not recognize the muted microphone action.");
+
+        if (TeamsController.DetermineActionState("Hold Ctrl+Space to temporarily unmute", "unmute mic", "mute mic") is not null)
+            failures.Add("Mute-state parser accepted unrelated Teams text.");
 
         if (failures.Count == 0)
         {
