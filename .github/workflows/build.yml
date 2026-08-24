@@ -23,6 +23,9 @@ jobs:
         shell: pwsh
         run: |
           dotnet publish .\src\FreeTeamsDeck\FreeTeamsDeck.csproj --configuration Release --framework net8.0-windows --runtime win-x64 --self-contained true --output .\plugin\com.manankakkar.free-teams-controls.sdPlugin\bin -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None
+      - name: Run self-test
+        shell: pwsh
+        run: ./plugin/com.manankakkar.free-teams-controls.sdPlugin/bin/FreeTeamsDeck.exe --self-test
       - name: Validate Stream Deck package
         shell: pwsh
         run: npx --yes @elgato/cli@1.8.1 validate .\plugin\com.manankakkar.free-teams-controls.sdPlugin
