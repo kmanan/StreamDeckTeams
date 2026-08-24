@@ -559,11 +559,11 @@ internal static class TeamsController
             return false;
 
         Thread.Sleep(60);
-        SendChord(VirtualKey.Control, VirtualKey.Shift, key);
+        var sent = SendChord(VirtualKey.Control, VirtualKey.Shift, key);
         Thread.Sleep(60);
         if (previous != IntPtr.Zero && previous != teamsWindow)
             ForceForeground(previous);
-        return true;
+        return sent;
     }
 
     private static bool ForceForeground(IntPtr handle)
@@ -588,14 +588,21 @@ internal static class TeamsController
         }
     }
 
-    private static void SendChord(params VirtualKey[] keys)
+    private static bool SendChord(params VirtualKey[] keys)
     {
         var inputs = new List<Input>();
         inputs.AddRange(keys.Select(key => Input.Key((ushort)key, false)));
         inputs.AddRange(keys.Reverse().Select(key => Input.Key((ushort)key, true)));
         var sent = SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf<Input>());
-        if (sent != inputs.Count)
-            Log.Write($"SendInput sent {sent} of {inputs.Count} keyboard events.");
+        if (sent == inputs.Count)
+            return true;
+
+        // 87 is ERROR_INVALID_PARAMETER, which means the Input struct no longer
+        // matches Win32 INPUT. 5 is ERROR_ACCESS_DENIED, which means Windows
+        // refused to inject into a process at a higher integrity level.
+        Log.Write($"SendInput sent {sent} of {inputs.Count} keyboard events " +
+                  $"(Win32 error {Marshal.GetLastWin32Error()}).");
+        return false;
     }
 
     private static string GetTitle(IntPtr handle)
@@ -648,6 +655,13 @@ internal static class TeamsController
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint count, Input[] inputs, int size);
 
+    /// <summary>
+    /// Marshalled size of <see cref="Input"/>. SendInput refuses anything that is
+    /// not exactly sizeof(INPUT), so this is worth asserting rather than finding
+    /// out from a log line.
+    /// </summary>
+    public static int InputStructSize => Marshal.SizeOf<Input>();
+
     private enum ShowWindowCommand { Restore = 9 }
     private enum VirtualKey : ushort { Control = 0x11, Shift = 0x10, H = 0x48, K = 0x4B, M = 0x4D, O = 0x4F }
 
@@ -667,6 +681,24 @@ internal static class TeamsController
     private struct InputUnion
     {
         [FieldOffset(0)] public KeyboardInput Keyboard;
+
+        // MOUSEINPUT is the largest member of the Win32 INPUT union and is what
+        // sizes it. Declaring only KEYBDINPUT leaves Input at 32 bytes where the
+        // OS expects 40 on x64, and SendInput then rejects every call with
+        // ERROR_INVALID_PARAMETER. This member is never written; it is here so
+        // the struct marshals to the size SendInput is given.
+        [FieldOffset(0)] public MouseInput Mouse;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput
+    {
+        public int X;
+        public int Y;
+        public uint Data;
+        public uint Flags;
+        public uint Time;
+        public IntPtr ExtraInfo;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -702,6 +734,13 @@ internal static class SelfTest
         var actionIds = new[] { Actions.Mute, Actions.Camera, Actions.Leave, Actions.Hand, Actions.Blur, Actions.Like, Actions.Love, Actions.Applause, Actions.Laugh, Actions.Wow };
         if (actionIds.Distinct(StringComparer.Ordinal).Count() != actionIds.Length)
             failures.Add("Action UUIDs are not unique.");
+
+        // Win32 INPUT is 40 bytes on x64 and 28 on x86. Any other size makes
+        // SendInput fail with ERROR_INVALID_PARAMETER and silently kills the
+        // keyboard fallback.
+        var expectedInputSize = IntPtr.Size == 8 ? 40 : 28;
+        if (TeamsController.InputStructSize != expectedInputSize)
+            failures.Add($"Input is {TeamsController.InputStructSize} bytes, SendInput expects {expectedInputSize}.");
 
         if (failures.Count == 0)
         {
