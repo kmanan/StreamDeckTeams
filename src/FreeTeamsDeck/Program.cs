@@ -307,8 +307,8 @@ internal static class TeamsController
                 return new(false, null, null);
 
             var names = GetNamedControls(call.Root).Select(item => Normalize(item.Name)).ToArray();
-            bool? muted = names.Any(name => name.Contains("unmute")) ? true :
-                names.Any(name => IsMatch(name, "mute")) ? false : null;
+            bool? muted = names.Any(name => name.Contains("unmute mic")) ? true :
+                names.Any(name => IsMatch(name, "mute mic")) ? false : null;
             bool? cameraOn = names.Any(name => name.Contains("turn camera off")) ? true :
                 names.Any(name => name.Contains("turn camera on")) ? false : null;
             return new(true, muted, cameraOn);
