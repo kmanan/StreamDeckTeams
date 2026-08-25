@@ -432,13 +432,11 @@ internal static class TeamsController
         foreach (var window in windows)
         {
             var names = GetNamedControls(window.Root).Select(item => Normalize(item.Name)).ToArray();
-            if (names.Any(name => IsMatch(name, "leave") || name.Contains("hang up") || name.Contains("end call")))
+            if (names.Any(name => name.Contains("mute mic") || name.Contains("unmute mic")))
                 return window;
         }
 
-        return windows
-            .OrderByDescending(window => ScoreTitle(window.Title))
-            .FirstOrDefault(window => ScoreTitle(window.Title) > 0);
+        return null;
     }
 
     private static List<TeamsWindow> GetTeamsWindows()
