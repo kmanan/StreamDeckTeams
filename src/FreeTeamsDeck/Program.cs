@@ -307,8 +307,8 @@ internal static class TeamsController
                 return new(false, null, null);
 
             var names = GetNamedControls(call.Root).Select(item => Normalize(item.Name)).ToArray();
-            bool? muted = names.Any(name => name.Contains("unmute")) ? true :
-                names.Any(name => IsMatch(name, "mute")) ? false : null;
+            bool? muted = names.Any(name => name.Contains("unmute mic")) ? true :
+                names.Any(name => IsMatch(name, "mute mic")) ? false : null;
             bool? cameraOn = names.Any(name => name.Contains("turn camera off")) ? true :
                 names.Any(name => name.Contains("turn camera on")) ? false : null;
             return new(true, muted, cameraOn);
@@ -432,13 +432,11 @@ internal static class TeamsController
         foreach (var window in windows)
         {
             var names = GetNamedControls(window.Root).Select(item => Normalize(item.Name)).ToArray();
-            if (names.Any(name => IsMatch(name, "leave") || name.Contains("hang up") || name.Contains("end call")))
+            if (names.Any(name => name.Contains("mute mic") || name.Contains("unmute mic")))
                 return window;
         }
 
-        return windows
-            .OrderByDescending(window => ScoreTitle(window.Title))
-            .FirstOrDefault(window => ScoreTitle(window.Title) > 0);
+        return null;
     }
 
     private static List<TeamsWindow> GetTeamsWindows()
